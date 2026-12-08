@@ -9,6 +9,7 @@ from aiogram import Bot
 
 from config import settings
 from db import get_active_session
+from hub_live_sync import abandon_stuck_active_yuk
 from services.load_service import refresh_group_status, refresh_personal_timers
 
 log = logging.getLogger(__name__)
@@ -38,8 +39,15 @@ class TimerTicker:
 
     async def _loop(self) -> None:
         tick = settings()["timer_tick"]
+        stale_checks = 0
         while not self._stop.is_set():
             try:
+                stale_checks += 1
+                # Har ~30 daqiqada eski qotib qolgan yukni avtomatik yopish
+                if stale_checks >= max(1, int(1800 / max(tick, 1))):
+                    stale_checks = 0
+                    abandon_stuck_active_yuk(max_age_hours=6.0)
+
                 session = get_active_session()
                 if session and session.get("status") == "active":
                     sid = int(session["id"])

@@ -14,7 +14,6 @@ _live_pulse_i = 0
 
 
 def live_pulse() -> str:
-    """Miltillovchi LIVE nuqta (har yangilanishda almashadi)."""
     global _live_pulse_i
     _live_pulse_i += 1
     return "🔴" if _live_pulse_i % 2 else "⚫"
@@ -22,6 +21,10 @@ def live_pulse() -> str:
 
 def he(text: object) -> str:
     return html_lib.escape(str(text or ""))
+
+
+def block_quote(text: str) -> str:
+    return f"<blockquote>{he(text)}</blockquote>"
 
 
 def sep(char: str = "─", width: int = 24) -> str:
@@ -60,9 +63,9 @@ def rank_badge(index: int) -> str:
 
 def status_chip(status: str) -> str:
     return {
-        "draft": "📝 Tayyor",
+        "draft": "📝 Черновик",
         "active": "🟢 LIVE",
-        "finishing": "🏁 Yakun",
+        "finishing": "🏁 Завершение",
         "completed": "✅ OK",
     }.get(status, "⚪")
 
@@ -87,12 +90,12 @@ def _team_stats(participants: list[dict[str, Any]]) -> tuple[int, int, int]:
 def masul_welcome(name: str) -> str:
     return (
         f"{banner(BRAND, icon='✨')}\n\n"
-        f"👋  <b>Xush kelibsiz, {he(name)}</b>\n\n"
+        f"👋  <b>Добро пожаловать, {he(name)}</b>\n\n"
         "┏━━━━━━━━━━━━━━━━━━━━━━┓\n"
-        "┃  🚚  Yuk keldi\n"
+        "┃  🚚  Груз прибыл\n"
         f"┃  👷  {INL_QATNASH}\n"
-        "┃  ⏸   Tanaffus / Davom\n"
-        "┃  🏁  Yakun + Kaizen\n"
+        "┃  ⏸   Пауза / Продолжить\n"
+        "┃  🏁  Завершить + Kaizen\n"
         "┗━━━━━━━━━━━━━━━━━━━━━━┛\n\n"
         f"<i>🕐 {he(display_now())}</i>"
     )
@@ -100,19 +103,19 @@ def masul_welcome(name: str) -> str:
 
 def worker_welcome() -> str:
     return (
-        f"{banner('YUK JARAYONI', icon='👷')}\n\n"
+        f"{banner('ПРОЦЕСС РАЗГРУЗКИ', icon='👷')}\n\n"
         f"🔽  <b>{INL_QATNASH}</b>\n\n"
-        "<i>⏱ Taymer  ·  ⏸ Tanaffus  ·  🏆 Reyting</i>"
+        "<i>⏱ Таймер  ·  ⏸ Пауза  ·  🏆 Рейтинг</i>"
     )
 
 
 def photo_prompt(step: int, total: int, title: str, hint: str) -> str:
     return (
-        f"📸  <b>SURAT {step}/{total}</b>\n"
+        f"📸  <b>ФОТО {step}/{total}</b>\n"
         f"<code>{step_progress(step, total)}</code>\n\n"
         f"<b>{he(title)}</b>\n"
         f"<i>{he(hint)}</i>\n\n"
-        "⬇️  <b>Fotoni yuboring</b>"
+        "⬇️  <b>Отправьте фото</b>"
     )
 
 
@@ -128,9 +131,9 @@ def group_load_card(
     started = session.get("started_at") or ""
 
     if phase in ("finishing", "completed"):
-        head_icon, head_title = "✅", "JARAYON YAKUNLANDI"
+        head_icon, head_title = "✅", "ПРОЦЕСС ЗАВЕРШЁН"
     else:
-        head_icon, head_title = live_pulse(), "YUK KELDI"
+        head_icon, head_title = live_pulse(), "ГРУЗ ПРИБЫЛ"
 
     active_n, paused_n, avg_sec = _team_stats(participants)
     cycle = elapsed_seconds(started) if started else 0
@@ -140,9 +143,9 @@ def group_load_card(
     lines = [
         banner(head_title, icon=head_icon),
         "",
-        f"🪪  Sessiya   <code>#{sid}</code>",
-        f"👤  Mas'ul   <b>{he(masul)}</b>",
-        f"📡  Holat    {status_chip(status)}",
+        f"🪪  Сессия   <code>#{sid}</code>",
+        f"👤  Ответственный   <b>{he(masul)}</b>",
+        f"📡  Статус    {status_chip(status)}",
         "",
     ]
 
@@ -153,10 +156,10 @@ def group_load_card(
             else work_seconds
         )
         sorted_p = sorted(participants, key=sort_key, reverse=True)
-        lines.append(f"👷  <b>JAMOA</b>   {len(participants)} kishi")
+        lines.append(f"👷  <b>КОМАНДА</b>   {len(participants)} чел.")
         if phase == "active":
             lines.append(
-                f"<i>🟢 {active_n} faol  ·  ⏸ {paused_n} pauza  ·  "
+                f"<i>🟢 {active_n} активны  ·  ⏸ {paused_n} пауза  ·  "
                 f"⌀ {format_duration(avg_sec)}</i>"
             )
         lines.append("")
@@ -164,9 +167,9 @@ def group_load_card(
         for i, p in enumerate(sorted_p, 1):
             sec = work_seconds(p, until_iso=until) if until else work_seconds(p)
             if is_paused(p):
-                pulse, st = "⏸", "PAUZA"
+                pulse, st = "⏸", "ПАУЗА"
             else:
-                pulse, st = "🔥", "FAOL"
+                pulse, st = "🔥", "АКТИВЕН"
             lines.append(
                 f"<code>│</code> {rank_badge(i)}  <b>{he(p.get('user_name'))}</b>  "
                 f"<i>{st}</i>\n"
@@ -178,8 +181,8 @@ def group_load_card(
         lines.extend(
             [
                 sep("·"),
-                "⚡  <b>Hozircha jamoa yo'q</b>",
-                f"🔽  Birinchi bo'ling — <b>{INL_QATNASH}</b>",
+                "⚡  <b>Пока нет команды</b>",
+                f"🔽  Будьте первым — <b>{INL_QATNASH}</b>",
                 sep("·"),
             ]
         )
@@ -188,7 +191,7 @@ def group_load_card(
         lines.extend(
             [
                 "",
-                f"⏳  <b>Yuk vaqti</b>  {format_duration(cycle)}",
+                f"⏳  <b>Время разгрузки</b>  {format_duration(cycle)}",
                 f"<code>{glow_bar(min(100, cycle // 6), 16)}</code>",
             ]
         )
@@ -224,15 +227,15 @@ def personal_timer_card(
     sid = session["id"]
 
     if paused:
-        head = banner("TANAFFUS", icon="⏸")
+        head = banner("ПАУЗА", icon="⏸")
         hint = f"▶️  {INL_DAVOM}"
-        sub = "💤  Taymer to'xtatilgan"
+        sub = "💤  Таймер остановлен"
     else:
-        head = banner("ISH VAQTI", icon="🔥")
+        head = banner("РАБОЧЕЕ ВРЕМЯ", icon="🔥")
         hint = f"⏸  {INL_TANAFFUS}"
-        sub = "⚡  Zo'r tempo!"
+        sub = "⚡  Отличный темп!"
 
-    extra = f"\n☕  Tanaffus: <b>{format_duration(pause_sum)}</b>" if pause_sum else ""
+    extra = f"\n☕  Пауза: <b>{format_duration(pause_sum)}</b>" if pause_sum else ""
 
     return (
         f"{head}\n\n"
@@ -246,24 +249,23 @@ def personal_timer_card(
 
 
 def kaizen_summary_compact(m: KaizenMetrics) -> str:
-    """Status kartasida ko'rinadigan qisqa Kaizen (faqat vaqt)."""
     return (
         f"{sep()}\n"
         f"📊  <b>KAIZEN</b>\n"
-        f"⏱  Jami tushirish: <b>{format_duration(m.cycle_sec)}</b>\n"
-        f"👷  Jamoa ish vaqti: <b>{format_duration(m.total_work_sec)}</b>\n"
-        f"☕  Tanaffus: <b>{format_duration(m.total_pause_sec)}</b>"
+        f"⏱  Всего разгрузка: <b>{format_duration(m.cycle_sec)}</b>\n"
+        f"👷  Рабочее время команды: <b>{format_duration(m.total_work_sec)}</b>\n"
+        f"☕  Пауза: <b>{format_duration(m.total_pause_sec)}</b>"
     )
 
 
 def kaizen_block(m: KaizenMetrics) -> str:
     return (
-        f"{banner('KAIZEN  ·  YAKUNIY TAHLIL', icon='📊', width=26)}\n\n"
-        f"{metric_card('⏱', 'Jami tushirish vaqti', format_duration(m.cycle_sec))}\n\n"
-        f"{metric_card('👷', 'Jamoa jami ish vaqti', format_duration(m.total_work_sec))}\n\n"
-        f"{metric_card('☕', 'Tanaffus', format_duration(m.total_pause_sec))}\n\n"
-        f"🏅  <b>Eng tez:</b> {he(m.fastest_name)} — {format_duration(m.fastest_sec)}\n"
-        f"🐢  <b>Eng sekin:</b> {he(m.slowest_name)} — {format_duration(m.slowest_sec)}"
+        f"{banner('KAIZEN  ·  ИТОГОВЫЙ АНАЛИЗ', icon='📊', width=26)}\n\n"
+        f"{metric_card('⏱', 'Общее время разгрузки', format_duration(m.cycle_sec))}\n\n"
+        f"{metric_card('👷', 'Суммарное рабочее время команды', format_duration(m.total_work_sec))}\n\n"
+        f"{metric_card('☕', 'Пауза', format_duration(m.total_pause_sec))}\n\n"
+        f"🏅  <b>Самый быстрый:</b> {he(m.fastest_name)} — {format_duration(m.fastest_sec)}\n"
+        f"🐢  <b>Самый медленный:</b> {he(m.slowest_name)} — {format_duration(m.slowest_sec)}"
     )
 
 
@@ -271,11 +273,11 @@ def ranking_block(
     participants: list[dict[str, Any]], *, finished_iso: str
 ) -> str:
     lines = [
-        "🏆  <b>REYTING</b>",
+        "🏆  <b>РЕЙТИНГ</b>",
         "<code>╭────────────────────────╮</code>",
     ]
     if not participants:
-        lines.append("<code>│</code>  <i>Ishtirokchi yo'q</i>")
+        lines.append("<code>│</code>  <i>Участников нет</i>")
     else:
         ranked = sorted(
             participants,
@@ -302,13 +304,13 @@ def final_report(
     m = compute_kaizen(session=session, participants=participants, finished_iso=finished)
 
     return (
-        f"{banner('HISOBOT', icon='📋')}\n\n"
+        f"{banner('ОТЧЁТ', icon='📋')}\n\n"
         f"🪪  <code>#{session['id']}</code>  ·  👤  <b>{he(session.get('masul_name'))}</b>\n"
-        f"🗓  {he(display_now())}  ·  👷  {m.headcount} kishi\n\n"
+        f"🗓  {he(display_now())}  ·  👷  {m.headcount} чел.\n\n"
         f"{ranking_block(participants, finished_iso=finished)}\n\n"
         f"{kaizen_block(m)}\n\n"
-        "📸  🚛 Mashina  →  ➕ Qo'shimcha  →  🏁 Yakun\n\n"
-        f"✨  <b>YUK MUVAFFAQIYATLI TUGADI</b>  ✨"
+        "📸  🚛 Машина  →  ➕ Дополнительно  →  🏁 Завершение\n\n"
+        f"✨  <b>РАЗГРУЗКА УСПЕШНО ЗАВЕРШЕНА</b>  ✨"
     )
 
 
@@ -318,16 +320,16 @@ def report_caption_short(session: dict[str, Any], participants: list) -> str:
         session=session, participants=participants, finished_iso=finished
     )
     return (
-        f"🏁  <b>YAKUN SURATLARI</b>  ·  #{session['id']}\n"
+        f"🏁  <b>ФИНАЛЬНЫЕ ФОТО</b>  ·  #{session['id']}\n"
         f"{sep()}\n"
-        f"⏱  Jami: <b>{format_duration(m.cycle_sec)}</b>"
+        f"⏱  Всего: <b>{format_duration(m.cycle_sec)}</b>"
     )
 
 
 def operators_list_text(operators: list[dict[str, Any]]) -> str:
-    lines = [banner("MAS'ULLAR", icon="👥"), ""]
+    lines = [banner("ОТВЕТСТВЕННЫЕ", icon="👥"), ""]
     if not operators:
-        lines.append("<i>➕ Mas'ul qo'shish</i>")
+        lines.append("<i>➕ Добавить ответственного</i>")
     else:
         for i, op in enumerate(operators, 1):
             lines.append(
@@ -341,38 +343,38 @@ def operators_list_text(operators: list[dict[str, Any]]) -> str:
 def masul_status_panel(session: dict[str, Any] | None, participants: list) -> str:
     if not session:
         return (
-            f"{banner('HOLAT', icon='📊')}\n\n"
-            "<i>Faol yuk yo'q</i>\n\n"
-            "🚚  <b>Yuk keldi</b> ni bosing"
+            f"{banner('СТАТУС', icon='📊')}\n\n"
+            "<i>Нет активного груза</i>\n\n"
+            "🚚  Нажмите <b>Груз прибыл</b>"
         )
     return group_load_card(session=session, participants=participants, phase="active")
 
 
 def publish_success(session_id: int) -> str:
     return (
-        f"✨  <b>LIVE!</b>  Yuk #{session_id}\n\n"
+        f"✨  <b>LIVE!</b>  Груз #{session_id}\n\n"
         f"👷  {INL_QATNASH}\n"
-        "🏁  Keyin <b>Yakunlash</b>"
+        "🏁  Затем <b>Завершить</b>"
     )
 
 
 def finish_success() -> str:
     return (
-        f"{banner('TAYYOR', icon='🎉')}\n\n"
-        "📊  <b>Kaizen hisobot</b> guruhga yuborildi"
+        f"{banner('ГОТОВО', icon='🎉')}\n\n"
+        "📊  <b>Отчёт Kaizen</b> отправлен в группу"
     )
 
 
 def media_caption_start(kind: str, session_id: int) -> str:
     labels = {
-        "car": ("🚛", "MASHINA"),
-        "extra": ("➕", "QO'SHIMCHA"),
+        "car": ("🚛", "МАШИНА"),
+        "extra": ("➕", "ДОПОЛНИТЕЛЬНО"),
     }
-    icon, title = labels.get(kind, ("📷", "SURAT"))
-    return f"{icon}  <b>{title}</b>  ·  boshlanish\n🪪  #{session_id}"
+    icon, title = labels.get(kind, ("📷", "ФОТО"))
+    return f"{icon}  <b>{title}</b>  ·  начало\n🪪  #{session_id}"
 
 
 def media_caption_end(kind: str) -> str:
-    labels = {"car": ("🚛", "MASHINA"), "extra": ("➕", "QO'SHIMCHA")}
-    icon, title = labels.get(kind, ("📷", "SURAT"))
-    return f"{icon}  <b>{title}</b>  ·  yakun"
+    labels = {"car": ("🚛", "МАШИНА"), "extra": ("➕", "ДОПОЛНИТЕЛЬНО")}
+    icon, title = labels.get(kind, ("📷", "ФОТО"))
+    return f"{icon}  <b>{title}</b>  ·  завершение"

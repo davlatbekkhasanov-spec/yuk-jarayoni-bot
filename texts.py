@@ -1,31 +1,36 @@
-"""Barcha foydalanuvchi matnlari — faqat o'zbek lotin yozuvi."""
+"""Русские подписи + алиасы старых узбекских текстов."""
 
-# —— Reply tugmalar ——
-BTN_YUK_KELDI = "🚚  Yuk keldi"
-BTN_HOLAT = "📊  Holat"
-BTN_YAKUNLASH = "🏁  Yakunlash"
-BTN_MASULLAR = "👥  Mas'ullar"
-BTN_MASUL_QOSH = "➕  Mas'ul qo'shish"
+# —— Reply ——
+BTN_YUK_KELDI = "🚚  Груз прибыл"
+BTN_HOLAT = "📊  Статус"
+BTN_YAKUNLASH = "🏁  Завершить"
+BTN_MASULLAR = "👥  Ответственные"
+BTN_MASUL_QOSH = "➕  Добавить ответственного"
 
-# Eski kirill (yangilanguncha ham ishlashi uchun)
 BTN_YUK_KELDI_ALL = {
     BTN_YUK_KELDI,
+    "🚚  Yuk keldi",
     "🚚 Юк келди",
     "🚚  Юк келди",
 }
-BTN_HOLAT_ALL = {BTN_HOLAT, "📊 Ҳолат", "📊  Ҳолат"}
-BTN_YAKUNLASH_ALL = {BTN_YAKUNLASH, "🏁 Якунлаш", "🏁  Якунлаш"}
-BTN_MASULLAR_ALL = {BTN_MASULLAR, "👥 Масъуллар", "👥  Масъуллар"}
-BTN_MASUL_QOSH_ALL = {BTN_MASUL_QOSH, "➕ Масъул қўшиш", "➕  Масъул қўшиш"}
+BTN_HOLAT_ALL = {BTN_HOLAT, "📊  Holat", "📊 Ҳолат", "📊  Ҳолат"}
+BTN_YAKUNLASH_ALL = {BTN_YAKUNLASH, "🏁  Yakunlash", "🏁 Якунлаш", "🏁  Якунлаш"}
+BTN_MASULLAR_ALL = {BTN_MASULLAR, "👥  Mas'ullar", "👥 Масъуллар", "👥  Масъуллар"}
+BTN_MASUL_QOSH_ALL = {
+    BTN_MASUL_QOSH,
+    "➕  Mas'ul qo'shish",
+    "➕ Масъул қўшиш",
+    "➕  Масъул қўшиш",
+}
 
-# —— Inline tugmalar ——
-INL_BEKOR = "✖️  Bekor qilish"
-INL_QATNASH = "✅  MEN QATNASHAMAN"
-INL_YAKUNLANDI = "🔒  Yakunlandi"
-INL_TANAFFUS = "⏸  Tanaffus"
-INL_DAVOM = "▶️  Davom etish"
-INL_HA_YAKUN = "✅  Ha, yakunlash"
-INL_ORQAGA = "↩️  Orqaga"
+# —— Inline ——
+INL_BEKOR = "✖️  Отмена"
+INL_QATNASH = "✅  Я УЧАСТВУЮ"
+INL_YAKUNLANDI = "🔒  Завершено"
+INL_TANAFFUS = "⏸  Пауза"
+INL_DAVOM = "▶️  Продолжить"
+INL_HA_YAKUN = "✅  Да, завершить"
+INL_ORQAGA = "↩️  Назад"
 
-# —— Brend ——
+# —— Бренд ——
 BRAND = "GLOBUS · YUK LIVE"

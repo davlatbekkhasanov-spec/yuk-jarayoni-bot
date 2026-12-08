@@ -4,9 +4,17 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import urllib.request
 
-from db import get_active_session, get_session, list_participants
+from db import (
+    abandon_session,
+    cleanup_stale_drafts,
+    get_active_session,
+    get_session,
+    list_participants,
+    session_reference_iso,
+)
 from yordamchi_push import HUB_SECRET, HUB_URL, push_session_end_background
 
 log = logging.getLogger(__name__)
@@ -49,34 +57,44 @@ def reconcile_hub_live_sessions() -> None:
 
 
 def abandon_stuck_active_yuk(*, max_age_hours: float = 6.0) -> bool:
-    """Juda uzoq davom etgan qotib qolgan yukni yopish."""
-    import os
-
+    """
+    Juda uzoq davom etgan qotib qolgan yukni yopish.
+    active va finishing — ikkalasi ham yangi yukni bloklaydi.
+    """
     from time_util import now_iso, parse_iso
 
-    from db import abandon_session
     from services.load_service import push_live_session_end
 
+    cleanup_stale_drafts(max_age_hours=1.0)
+
     active = get_active_session()
-    if not active or active.get("status") != "active":
+    if not active or active.get("status") not in ("active", "finishing"):
         return False
+
     if os.getenv("YUK_FORCE_ABANDON_ACTIVE", "").strip().lower() in ("1", "true", "yes"):
         sid = int(active["id"])
         push_live_session_end(sid)
         abandon_session(sid)
         log.warning("YUK_FORCE_ABANDON_ACTIVE: yuk #%s bekor qilindi", sid)
         return True
-    started = str(active.get("started_at") or active.get("created_at") or "")
-    if not started:
+
+    ref = session_reference_iso(active)
+    if not ref:
         return False
     try:
-        age_h = (parse_iso(now_iso()) - parse_iso(started)).total_seconds() / 3600.0
+        age_h = (parse_iso(now_iso()) - parse_iso(ref)).total_seconds() / 3600.0
     except (TypeError, ValueError):
         return False
     if age_h < max_age_hours:
         return False
+
     sid = int(active["id"])
     push_live_session_end(sid)
     abandon_session(sid)
-    log.warning("Qotib qolgan yuk #%s bekor qilindi (%.1f soat)", sid, age_h)
+    log.warning(
+        "Qotib qolgan yuk #%s bekor qilindi (status=%s, %.1f soat)",
+        sid,
+        active.get("status"),
+        age_h,
+    )
     return True

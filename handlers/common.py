@@ -9,7 +9,7 @@ from aiogram.types import CallbackQuery, Message
 
 from config import get_group_id, has_admins, is_admin, railway_setup_hint, settings
 from services.group_check import GroupConfigError, group_fix_message, parse_group_id_hint, verify_group_access
-from db import get_active_session
+from db import get_active_session, get_session, update_session
 from keyboards import masul_main_menu
 from roles import can_manage_yuk
 from ui import masul_welcome, worker_welcome, worker_welcome
@@ -20,7 +20,7 @@ router = Router()
 @router.message(Command("start"))
 async def cmd_start(message: Message, state: FSMContext) -> None:
     await state.clear()
-    name = message.from_user.full_name if message.from_user else "Foydalanuvchi"
+    name = message.from_user.full_name if message.from_user else "Пользователь"
 
     uid = message.from_user.id if message.from_user else None
 
@@ -30,7 +30,9 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
 
     if can_manage_yuk(uid):
         active = get_active_session()
-        can_finish = bool(active and active.get("status") == "active")
+        can_finish = bool(
+            active and active.get("status") in ("active", "finishing")
+        )
         await message.answer(
             masul_welcome(name),
             parse_mode="HTML",
@@ -50,11 +52,11 @@ async def cmd_id(message: Message) -> None:
     extra = ""
     if message.chat.type in ("group", "supergroup"):
         extra = (
-            "\n\n✅ <b>Shu raqamni</b> Railway → <code>GROUP_ID</code> ga qo'ying.\n"
-            "<i>Bot guruhda bo'lishi shart.</i>"
+            "\n\n✅ <b>Этот номер</b> пропишите в Railway → <code>GROUP_ID</code>.\n"
+            "<i>Бот должен быть в группе.</i>"
         )
     elif message.chat.type == "private" and not has_admins() and uid != "—":
-        extra = f"\n\n⚙️ Railway uchun:\n<code>ADMIN_ID={uid}</code>"
+        extra = f"\n\n⚙️ Для Railway:\n<code>ADMIN_ID={uid}</code>"
     await message.answer(
         f"📌 <b>Chat ID</b>\n<code>{message.chat.id}</code>\n\n"
         f"👤 <b>Sizning ID</b>\n<code>{uid}</code>{extra}",
@@ -66,10 +68,10 @@ async def cmd_id(message: Message) -> None:
 async def cmd_check_group(message: Message, bot: Bot) -> None:
     """Mas'ul: GROUP_ID to‘g‘riligini tekshiradi."""
     if not can_manage_yuk(message.from_user.id if message.from_user else None):
-        await message.answer("⚠️ Faqat mas'ul uchun.", parse_mode="HTML")
+        await message.answer("⚠️ Только для ответственного.", parse_mode="HTML")
         return
     if message.chat.type != "private":
-        await message.answer("Bu buyruqni <b>shaxsiy chatda</b> yuboring.", parse_mode="HTML")
+        await message.answer("Отправьте эту команду <b>в личку</b>.", parse_mode="HTML")
         return
     try:
         title = await verify_group_access(bot)
@@ -78,14 +80,14 @@ async def cmd_check_group(message: Message, bot: Bot) -> None:
         fix = ""
         if resolved and cfg and resolved != cfg:
             fix = (
-                f"\n\n💡 Railway da yangilang:\n"
+                f"\n\n💡 Обновите в Railway:\n"
                 f"<code>GROUP_ID={resolved}</code>"
             )
         await message.answer(
             f"✅ <b>Guruh topildi</b>\n\n"
             f"📛 <b>{title}</b>\n"
             f"{parse_group_id_hint()}{fix}\n\n"
-            "Endi <b>Yuk keldi</b> ishlashi kerak.",
+            "Теперь должна работать кнопка <b>Груз прибыл</b>.",
             parse_mode="HTML",
         )
     except GroupConfigError:
@@ -99,17 +101,23 @@ async def ui_cancel(callback: CallbackQuery, state: FSMContext) -> None:
     if sid:
         from db import cancel_draft_session
 
-        cancel_draft_session(int(sid))
+        session = get_session(int(sid))
+        if session and session.get("status") == "finishing":
+            update_session(int(sid), status="active")
+        else:
+            cancel_draft_session(int(sid))
     await state.clear()
     await callback.message.edit_text(
-        "❌ <b>Bekor qilindi</b>",
+        "❌ <b>Отменено</b>",
         parse_mode="HTML",
     )
     if can_manage_yuk(callback.from_user.id):
         active = get_active_session()
-        can_finish = bool(active and active.get("status") == "active")
+        can_finish = bool(
+            active and active.get("status") in ("active", "finishing")
+        )
         await callback.message.answer(
-            "Menyuga qaytdingiz.",
+            "Вы вернулись в меню.",
             reply_markup=masul_main_menu(
                 can_finish=can_finish,
                 show_staff=is_admin(callback.from_user.id),
@@ -120,5 +128,5 @@ async def ui_cancel(callback: CallbackQuery, state: FSMContext) -> None:
 
 def ensure_configured() -> str | None:
     if not settings()["token"]:
-        return "BOT_TOKEN sozlanmagan"
+        return "BOT_TOKEN не задан"
     return None

@@ -155,6 +155,46 @@ def get_active_session() -> dict[str, Any] | None:
         return row_to_dict(row)
 
 
+def get_latest_open_session() -> dict[str, Any] | None:
+    """Yuk keldi bloklovchi sessiya: active, finishing yoki eski draft."""
+    with db() as conn:
+        row = conn.execute(
+            """
+            SELECT * FROM load_sessions
+            WHERE status IN ('active', 'finishing', 'draft')
+            ORDER BY id DESC LIMIT 1
+            """
+        ).fetchone()
+        return row_to_dict(row)
+
+
+def session_reference_iso(session: dict[str, Any]) -> str:
+    return str(session.get("started_at") or session.get("created_at") or "")
+
+
+def cleanup_stale_drafts(*, max_age_hours: float = 1.0) -> int:
+    """Foto yuborilmagan eski draftlarni o'chirish."""
+    from time_util import now_iso, parse_iso
+
+    removed = 0
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT id, created_at FROM load_sessions WHERE status='draft'"
+        ).fetchall()
+        now = parse_iso(now_iso())
+        for row in rows:
+            ref = parse_iso(str(row["created_at"] or ""))
+            if not ref or not now:
+                continue
+            age_h = (now - ref).total_seconds() / 3600.0
+            if age_h >= max_age_hours:
+                sid = int(row["id"])
+                conn.execute("DELETE FROM participants WHERE session_id=?", (sid,))
+                conn.execute("DELETE FROM load_sessions WHERE id=?", (sid,))
+                removed += 1
+    return removed
+
+
 def create_session(*, masul_id: int, masul_name: str) -> int:
     from time_util import now_iso
 
@@ -325,11 +365,17 @@ def participant_exists(session_id: int, user_id: int) -> bool:
 
 
 def is_operator(user_id: int) -> bool:
+    from employee_registry import tg_id_lookup_variants
+
+    candidates = tg_id_lookup_variants(user_id)
     with db() as conn:
-        row = conn.execute(
-            "SELECT 1 FROM operators WHERE user_id=?", (int(user_id),)
-        ).fetchone()
-        return row is not None
+        for tid in candidates:
+            row = conn.execute(
+                "SELECT 1 FROM operators WHERE user_id=?", (tid,)
+            ).fetchone()
+            if row:
+                return True
+    return False
 
 
 def list_operators() -> list[dict[str, Any]]:

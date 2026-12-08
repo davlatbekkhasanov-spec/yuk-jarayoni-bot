@@ -14,10 +14,12 @@ from db import (
     abandon_session,
     create_session,
     get_active_session,
+    get_latest_open_session,
     get_session,
     list_participants,
     update_session,
 )
+from hub_live_sync import abandon_stuck_active_yuk
 from keyboards import cancel_inline, masul_finish_confirm, masul_main_menu
 from roles import can_manage_yuk
 from services.group_check import GroupConfigError, group_fix_message, verify_group_access
@@ -50,9 +52,9 @@ async def _require_operator(message: Message) -> bool:
         return False
     if not can_manage_yuk(uid):
         await message.answer(
-            "⚠️ Bu bo'lim faqat <b>mas'ul</b> uchun.\n\n"
-            "<i>Asosiy admin sizni «Mas'ul qo'shish» orqali ro'yxatga oladi. "
-            "Railway ga ID kerak emas.</i>",
+            "⚠️ Этот раздел только для <b>ответственного</b>.\n\n"
+            "<i>Главный админ добавит вас через «Добавить ответственного». "
+            "ID в Railway не нужен.</i>",
             parse_mode="HTML",
         )
         return False
@@ -66,8 +68,8 @@ async def start_load_flow(message: Message, state: FSMContext) -> None:
 
     if not settings()["group_id"]:
         await message.answer(
-            "⚠️ <b>GROUP_ID</b> sozlanmagan.\n"
-            "Guruhda /id oling va Railway Variables ga qo'ying.",
+            "⚠️ <b>GROUP_ID</b> не задан.\n"
+            "Возьмите /id в группе и пропишите в Railway Variables.",
             parse_mode="HTML",
         )
         return
@@ -78,19 +80,31 @@ async def start_load_flow(message: Message, state: FSMContext) -> None:
         await message.answer(group_fix_message(), parse_mode="HTML")
         return
 
-    active = get_active_session()
-    if active and active.get("status") in ("active", "finishing", "draft"):
+    abandon_stuck_active_yuk(max_age_hours=6.0)
+
+    blocking = get_latest_open_session()
+    if blocking and blocking.get("status") in ("active", "finishing", "draft"):
+        st = blocking.get("status")
+        sid = blocking.get("id")
+        can_finish = st in ("active", "finishing")
+        hint = (
+            "⚠️ Сначала завершите текущий груз."
+            if st == "active"
+            else "⚠️ Завершение уже начато — отправьте оставшиеся фото или нажмите «Отмена»."
+            if st == "finishing"
+            else "⚠️ Предыдущий груз ещё не закрыт — отправьте фото или нажмите «Отмена»."
+        )
         await message.answer(
-            "⚠️ Avvalo joriy yukni yakunlang.",
+            f"{hint}\n\n🆔 Груз <b>#{sid}</b>",
             parse_mode="HTML",
             reply_markup=_menu(
                 message.from_user.id,
-                can_finish=active.get("status") == "active",
+                can_finish=can_finish,
             ),
         )
         return
 
-    masul_name = message.from_user.full_name if message.from_user else "Mas'ul"
+    masul_name = message.from_user.full_name if message.from_user else "Ответственный"
     sid = create_session(
         masul_id=message.from_user.id,
         masul_name=masul_name,
@@ -102,8 +116,8 @@ async def start_load_flow(message: Message, state: FSMContext) -> None:
         photo_prompt(
             1,
             2,
-            "🚛 Mashina fotosuri",
-            "Yuk kelgan mashinani to'liq ko'rinadigan qilib surating",
+            "🚛 Фото машины",
+            "Снимите прибывшую машину так, чтобы она была видна целиком",
         ),
         parse_mode="HTML",
         reply_markup=cancel_inline(),
@@ -122,8 +136,8 @@ async def start_car_photo(message: Message, state: FSMContext) -> None:
         photo_prompt(
             2,
             2,
-            "➕ Qo'shimcha rasm",
-            "Kerakli qo'shimcha surat (yorliq, hujjat, yuk holati va hokazo)",
+            "➕ Дополнительное фото",
+            "Нужное дополнительное фото (этикетка, документ, состояние груза и т.д.)",
         ),
         parse_mode="HTML",
         reply_markup=cancel_inline(),
@@ -179,30 +193,58 @@ async def status_panel(message: Message) -> None:
         parse_mode="HTML",
         reply_markup=_menu(
             uid,
-            can_finish=bool(active and active.get("status") == "active"),
+            can_finish=bool(
+                active and active.get("status") in ("active", "finishing")
+            ),
         ),
     )
 
 
 @router.message(F.text.in_(BTN_YAKUNLASH_ALL), F.chat.type == "private")
-async def finish_prompt(message: Message) -> None:
+async def finish_prompt(message: Message, state: FSMContext) -> None:
     if not await _require_operator(message):
         return
     active = get_active_session()
-    if not active or active.get("status") != "active":
+    if not active:
         await message.answer(
-            "⚠️ Faol yuk yo'q.",
+            "⚠️ Нет активного груза.",
             reply_markup=_menu(message.from_user.id, can_finish=False),
         )
         return
 
-    parts = list_participants(active["id"])
+    status = active.get("status")
+    sid = int(active["id"])
+
+    if status == "finishing":
+        await state.set_state(
+            LoadFinishStates.extra_photo
+            if active.get("car_photo_end")
+            else LoadFinishStates.car_photo
+        )
+        await state.update_data(session_id=sid)
+        step = 2 if active.get("car_photo_end") else 1
+        await message.answer(
+            f"🏁 <b>Груз #{sid}</b> — завершение продолжается ({step}/2)\n\n"
+            "Отправьте оставшиеся фото.",
+            parse_mode="HTML",
+            reply_markup=cancel_inline(),
+        )
+        return
+
+    if status != "active":
+        await message.answer(
+            "⚠️ Нет активного груза.",
+            reply_markup=_menu(message.from_user.id, can_finish=False),
+        )
+        return
+
+    parts = list_participants(sid)
     await message.answer(
-        f"🏁 <b>Yuk #{active['id']} ni yakunlaysizmi?</b>\n\n"
-        f"👷 Qatnashuvchilar: <b>{len(parts)}</b>\n\n"
-        "Tasdiqlangach — mashina + qo'shimcha rasm va <b>hisobot</b>.",
+        f"🏁 <b>Завершить груз #{sid}?</b>\n\n"
+        f"👷 Участников: <b>{len(parts)}</b>\n\n"
+        "После подтверждения — машина + доп. фото и <b>отчёт</b>.",
         parse_mode="HTML",
-        reply_markup=masul_finish_confirm(active["id"]),
+        reply_markup=masul_finish_confirm(sid),
     )
 
 
@@ -211,25 +253,25 @@ async def finish_confirmed(
     callback: CallbackQuery, callback_data: FinishCb, state: FSMContext, bot: Bot
 ) -> None:
     if not can_manage_yuk(callback.from_user.id):
-        await callback.answer("Faqat mas'ul", show_alert=True)
+        await callback.answer("Только для ответственного", show_alert=True)
         return
 
     session = get_session(callback_data.session_id)
     if not session or session.get("status") != "active":
-        await callback.answer("Sessiya topilmadi", show_alert=True)
+        await callback.answer("Сессия не найдена", show_alert=True)
         return
 
     update_session(callback_data.session_id, status="finishing")
     await refresh_group_status(bot, callback_data.session_id, phase="finishing")
 
     await callback.message.edit_text(
-        "🏁 <b>Yakunlash boshlandi</b>",
+        "🏁 <b>Завершение начато</b>",
         parse_mode="HTML",
     )
     await state.set_state(LoadFinishStates.car_photo)
     await state.update_data(session_id=callback_data.session_id)
     await callback.message.answer(
-        photo_prompt(1, 2, "🚛 Mashina — yakun", "Yuk tugagach mashina holati"),
+        photo_prompt(1, 2, "🚛 Машина — финал", "Состояние машины после разгрузки"),
         parse_mode="HTML",
         reply_markup=cancel_inline(),
     )
@@ -238,7 +280,7 @@ async def finish_confirmed(
 
 @router.callback_query(FinishCb.filter(F.confirm == 0))
 async def finish_cancel(callback: CallbackQuery) -> None:
-    await callback.message.edit_text("↩️ Yakunlash bekor qilindi.", parse_mode="HTML")
+    await callback.message.edit_text("↩️ Завершение отменено.", parse_mode="HTML")
     await callback.answer()
 
 
@@ -251,7 +293,7 @@ async def finish_car_photo(message: Message, state: FSMContext) -> None:
     update_session(sid, car_photo_end=message.photo[-1].file_id)
     await state.set_state(LoadFinishStates.extra_photo)
     await message.answer(
-        photo_prompt(2, 2, "➕ Qo'shimcha rasm — yakun", "Kerakli qo'shimcha surat"),
+        photo_prompt(2, 2, "➕ Доп. фото — финал", "Нужное дополнительное фото"),
         parse_mode="HTML",
         reply_markup=cancel_inline(),
     )
@@ -289,7 +331,7 @@ async def expect_photo(message: Message) -> None:
     if not await _require_operator(message):
         return
     await message.answer(
-        "📸 Iltimos, <b>foto</b> yuboring (hujjat emas).",
+        "📸 Пожалуйста, отправьте <b>фото</b> (не документ).",
         parse_mode="HTML",
         reply_markup=cancel_inline(),
     )

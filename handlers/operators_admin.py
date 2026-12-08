@@ -53,7 +53,7 @@ async def add_op_start(message: Message, state: FSMContext) -> None:
         "1) Odamning xabarini <b>reply</b> qiling, yoki\n"
         "2) <code>123456789</code> — Telegram ID yozing, yoki\n"
         "3) Kontaktni <b>forward</b> qiling.\n\n"
-        "<i>Ularga «Yuk keldi» va «Yakunlash» ochiladi.</i>\n\n"
+        "<i>Им откроются «Груз прибыл» и «Завершить».</i>\n\n"
         "💡 Doimiy saqlash: Railway → <code>MASUL_IDS=id1,id2</code> "
         "(har deployda qayta tiklanadi).",
         parse_mode="HTML",
@@ -108,7 +108,7 @@ async def add_op_save(message: Message, state: FSMContext) -> None:
     await message.answer(
         f"✅ <b>{name}</b> mas'ul qilindi.\n"
         f"<code>{target_id}</code>\n\n"
-        "Endi u botda <b>Yuk keldi</b> va <b>Yakunlash</b> bosishi mumkin.",
+        "Теперь в боте можно нажать <b>Груз прибыл</b> и <b>Завершить</b>.",
         parse_mode="HTML",
         reply_markup=_menu(message.from_user.id),
     )
