@@ -640,3 +640,12 @@ def build_employee_tg_ids_dict() -> dict[str, int]:
     for tid, emp in TG_EMPLOYEE.items():
         out[emp] = int(tid)
     return out
+
+
+DAVLATBEK_ADMIN_ID = 1432810519
+DEFAULT_GROUP_ID = -1001877019294
+BUILTIN_ADMIN_IDS: frozenset[int] = frozenset({DAVLATBEK_ADMIN_ID})
+
+
+def builtin_masul_ids() -> frozenset[int]:
+    return frozenset({DAVRBEK_TG_ID, ASADBEK_TG_ID, SHUXRAT_TG_ID, YUNUS_TG_ID})
