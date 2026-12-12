@@ -40,6 +40,20 @@ from yordamchi_push import (
 log = logging.getLogger(__name__)
 
 
+def _daily_session_count_by_user(day_iso: str) -> dict[int, int]:
+    """Tugangan yuk sessiyalarida ishtirok soni (1 sessiya = 1 poz)."""
+    totals: dict[int, int] = {}
+    for s in list_finished_sessions_by_day(day_iso):
+        sid = int(s.get("id") or 0)
+        if not sid:
+            continue
+        for p in list_participants(sid):
+            uid = int(p.get("user_id") or 0)
+            if uid:
+                totals[uid] = totals.get(uid, 0) + 1
+    return totals
+
+
 def _daily_seconds_by_user(day_iso: str) -> dict[int, int]:
     totals: dict[int, int] = {}
     for s in list_finished_sessions_by_day(day_iso):
@@ -62,15 +76,15 @@ async def backfill_hub_summaries(day_iso: str | None = None) -> tuple[int, int]:
     Hech qanday guruh xabari yubormaydi.
     """
     day = (day_iso or today_iso()).strip()[:10]
-    totals = _daily_seconds_by_user(day)
+    totals = _daily_session_count_by_user(day)
     sent = 0
-    for uid, sec in totals.items():
-        if sec <= 0:
+    for uid, poz in totals.items():
+        if poz <= 0:
             continue
         ok, via = await push_to_yordamchi_hub(
             tg_id=uid,
             bot_key="yuk",
-            summary=f"Yuk (yakun): ish vaqti {sec} soniya",
+            summary=f"Yuk (yakun): poz {poz}",
             day_iso=day,
         )
         if ok:
@@ -475,15 +489,13 @@ async def publish_final_report(bot: Bot, session_id: int) -> None:
         if not uid:
             continue
         day = (finished_iso or "")[:10] or today_iso()
-        sec = work_seconds(p, until_iso=finished_iso)
-        daily_totals = _daily_seconds_by_user(day)
-        sec = max(sec, daily_totals.get(uid, 0))
-        if sec <= 0:
+        poz = _daily_session_count_by_user(day).get(uid, 0)
+        if poz <= 0:
             continue
         push_to_yordamchi_hub_background(
             tg_id=uid,
             bot_key="yuk",
-            summary=f"Yuk (yakun): ish vaqti {sec} soniya",
+            summary=f"Yuk (yakun): poz {poz}",
             day_iso=day,
         )
 
